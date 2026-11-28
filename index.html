@@ -744,7 +744,7 @@
           <button type="button" data-cat="All" aria-pressed="true">All</button>
           <button type="button" data-cat="New" aria-pressed="false">New</button>
           <button type="button" data-cat="Used" aria-pressed="false">Used</button>
-          <button type="button" data-cat="Certified" aria-pressed="false">Certified</button>
+          
         </div>
         <p class="result-count tabular" id="lot-count"></p>
         <div class="car-grid" id="lot-grid"></div>
@@ -2081,7 +2081,7 @@
           var lotF = lotApplied;
           var q = lotQuery.trim().toLowerCase();
           var list = vehicles.filter(function (v) {
-            if (lotCat !== "All" && v.cat !== lotCat) return false;
+            if (lotCat === "Used" ? (v.cat !== "Used" && v.cat !== "Certified") : (lotCat !== "All" && v.cat !== lotCat)) return false;
             if (lotF.yearMin != null && v.y < lotF.yearMin) return false;
             if (lotF.yearMax != null && v.y > lotF.yearMax) return false;
             if (lotF.priceMin != null && (v.price == null || v.price < lotF.priceMin)) return false;

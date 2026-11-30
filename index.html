@@ -619,6 +619,11 @@
         border-radius: 10px; border: 1px solid rgba(255,255,255,.5); background: #fff; color: #111;
         font-weight: 800; font-size: 15px; cursor: pointer;
       }
+      .vin-scan-capture {
+        width: 100%; max-width: 520px; margin-top: 12px; min-height: 52px; padding: 13px 18px;
+        border-radius: 12px; border: none; background: var(--accent); color: var(--accent-ink);
+        font-weight: 800; font-size: 16px; cursor: pointer;
+      }
       .vin-scan-hint { max-width: 520px; text-align: center; color: rgba(255,255,255,.65); font-size: 13px; margin-top: 10px; line-height: 1.5; }
     </style>
   </head>
@@ -2524,6 +2529,7 @@
         <video id="vin-scan-video" playsinline muted autoplay></video>
         <div class="vin-scan-reticle"></div>
       </div>
+      <button type="button" class="vin-scan-capture" id="vin-scan-capture">Capture Photo</button>
       <div class="vin-scan-status" id="vin-scan-status" role="status" aria-live="polite">Starting the camera…</div>
       <button type="button" class="vin-scan-photo" id="vin-scan-photo">Take a Photo of the Barcode Instead</button>
       <input type="file" id="vin-scan-file" accept="image/*" capture="environment" style="display:none">
@@ -2809,6 +2815,21 @@
           var f = fileInput.files && fileInput.files[0];
           fileInput.value = "";
           if (f) decodePhoto(f);
+        });
+        document.getElementById("vin-scan-capture").addEventListener("click", function () {
+          if (!video.videoWidth || !video.videoHeight) {
+            setStatus("The live camera hasn't started yet — give it a second, or use the photo button below.");
+            return;
+          }
+          var c = document.createElement("canvas");
+          c.width = video.videoWidth;
+          c.height = video.videoHeight;
+          c.getContext("2d").drawImage(video, 0, 0);
+          setStatus("Reading the captured photo…");
+          c.toBlob(function (b) {
+            if (b) decodePhoto(b);
+            else setStatus("The capture failed. Try again, or use the photo button below.");
+          }, "image/jpeg", 0.92);
         });
       })();
     </script>

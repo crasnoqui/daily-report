@@ -567,48 +567,12 @@
       footer.site { color: var(--faint); font-size: 13px; margin: 34px 0 10px; text-align: center; line-height: 1.6; }
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
-      /* ===== UI POLISH + VIN SCANNER (added 2026-11-30, Carson's request) ===== */
-      :root {
-        --radius: 16px;
-        --shadow: 0 1px 2px rgba(11,18,32,.05), 0 10px 28px -14px rgba(11,18,32,.22);
-        --shadow-lg: 0 2px 6px rgba(11,18,32,.07), 0 22px 44px -18px rgba(11,18,32,.30);
-      }
-      @media (prefers-color-scheme: dark) {
-        :root {
-          --shadow: 0 1px 2px rgba(0,0,0,.45), 0 10px 28px -14px rgba(0,0,0,.65);
-          --shadow-lg: 0 2px 6px rgba(0,0,0,.55), 0 22px 44px -18px rgba(0,0,0,.75);
-        }
-      }
-      /* Header: subtle depth, stays visually anchored */
-      .page-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px; }
-      .page-head h1 { letter-spacing: -0.02em; }
-      .page-head .dealer { color: var(--accent); font-weight: 700; }
-      /* Cards: softer lift, rounder corners, gentle press feedback */
-      .card, .stat-card, .car-card { box-shadow: var(--shadow); border-radius: var(--radius); transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
-      .car-card:active, .stat-card:active { transform: scale(.985); }
-      .stat-card .num { background: linear-gradient(180deg, var(--text), var(--dim)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
-      /* Car cards: clearer price hierarchy */
-      .car-card .total { font-size: 22px; letter-spacing: -0.01em; }
-      .car-card .name { font-size: 16.5px; }
-      .car-card img { aspect-ratio: 16 / 10; }
-      .car-card .body { padding: 14px 16px 16px; gap: 5px; }
-      /* Rows (drops / new in / gone): roomier, clearer separation */
-      .row-card, .change-row, .drop-row { border-radius: 12px; }
-      /* Buttons & chips: comfortable 44px touch targets */
-      button, .chip, select, input[type="text"], input[type="search"], input[type="number"] { min-height: 44px; }
-      .tabbar button { min-height: 0; }
-      input[type="text"], input[type="search"], input[type="number"], select { font-size: 16px; border-radius: 10px; }
-      :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
-      /* Floating tab bar: stronger lift so it reads as a control layer */
-      .tabbar { box-shadow: var(--shadow-lg); }
-      .tabbar button[aria-current="page"] { font-weight: 800; }
-      /* Section titles: clearer hierarchy */
-      .block-title { font-size: 19px; letter-spacing: -0.01em; margin-top: 26px; }
-      /* Scan VIN header button */
+      /* ===== VIN SCANNER (added 2026-11-30, Carson's request) ===== */
+/* Scan VIN header button */
       .head-scan {
         min-height: 44px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--accent);
         background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 14.5px; cursor: pointer;
-        box-shadow: var(--shadow); white-space: nowrap;
+        box-shadow: 0 10px 28px -14px rgba(11,18,32,.22); white-space: nowrap;
       }
       .head-scan:active { transform: scale(.97); }
       /* VIN scanner overlay */
@@ -626,7 +590,7 @@
       }
       .vin-scan-frame {
         position: relative; width: 100%; max-width: 520px; margin-top: 14px; border-radius: 16px; overflow: hidden;
-        background: #000; aspect-ratio: 4 / 3; box-shadow: var(--shadow-lg);
+        background: #000; aspect-ratio: 4 / 3; box-shadow: 0 22px 44px -18px rgba(0,0,0,.55);
       }
       .vin-scan-frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
       .vin-scan-reticle {

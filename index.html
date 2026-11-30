@@ -614,6 +614,11 @@
         min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--accent);
         background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; white-space: nowrap;
       }
+      .vin-scan-photo {
+        width: 100%; max-width: 520px; margin-top: 12px; min-height: 48px; padding: 12px 18px;
+        border-radius: 10px; border: 1px solid rgba(255,255,255,.5); background: #fff; color: #111;
+        font-weight: 800; font-size: 15px; cursor: pointer;
+      }
       .vin-scan-hint { max-width: 520px; text-align: center; color: rgba(255,255,255,.65); font-size: 13px; margin-top: 10px; line-height: 1.5; }
     </style>
   </head>
@@ -2520,34 +2525,45 @@
         <div class="vin-scan-reticle"></div>
       </div>
       <div class="vin-scan-status" id="vin-scan-status" role="status" aria-live="polite">Starting the camera…</div>
+      <button type="button" class="vin-scan-photo" id="vin-scan-photo">Take a Photo of the Barcode Instead</button>
+      <input type="file" id="vin-scan-file" accept="image/*" capture="environment" style="display:none">
       <div class="vin-scan-manual">
         <input type="text" id="vin-scan-input" placeholder="Or type the VIN (full or last 8)" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button type="button" id="vin-scan-go">Look Up</button>
       </div>
-      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield. Works best up close with good light.</div>
+      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield — when it reads, the car opens on its own. If the live camera will not start, take a photo of the barcode instead. Works best up close with good light.</div>
     </div>
     <script>
-      /* VIN barcode scanner: reads Code 39 / Code 128 VIN barcodes with the
-         device camera (native BarcodeDetector where available, ZXing as a
-         fallback), looks the VIN up in this snapshot's data, and opens that
-         car's own page. Manual entry (full VIN or last 8+) also works. */
+      /* VIN barcode scanner v2: reads Code 39 / Code 128 VIN barcodes with the
+         device camera and AUTOMATICALLY opens the matching car's page.
+         Engines, in order: native BarcodeDetector where the browser has one
+         (Android Chrome); otherwise ZXing, which manages the camera stream
+         itself (decodeFromVideoDevice) — the v1 build attached its own
+         stream first, which left ZXing waiting on video events that had
+         already fired, so it never decoded on iPhone. If the live camera is
+         unavailable (for example inside an in-app browser), a photo of the
+         barcode can be decoded instead. Manual entry (full VIN or last 8+)
+         also works. */
       (function () {
         var overlay = document.getElementById("vin-scan-overlay");
         var video = document.getElementById("vin-scan-video");
         var statusEl = document.getElementById("vin-scan-status");
         var input = document.getElementById("vin-scan-input");
+        var fileInput = document.getElementById("vin-scan-file");
         var stream = null, detector = null, rafId = null, zxingReader = null, scanning = false, done = false;
 
         function setStatus(t) { statusEl.textContent = t; }
 
         function cleanVin(raw) {
-          return (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^[*]+|[*]+$/g, "");
+          var q = (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+          if (q.length > 17) q = q.slice(-17);
+          return q;
         }
 
         function findCar(q) {
           var D = window.__DATA__ || {};
           var vehicles = D.vehicles || [];
-          var i, v, vv;
+          var i, vv;
           for (i = 0; i < vehicles.length; i++) {
             vv = cleanVin(vehicles[i].vin);
             if (vv && (vv === q || vv.slice(-q.length) === q)) return vehicles[i].s;
@@ -2564,7 +2580,7 @@
 
         function lookup(raw) {
           var q = cleanVin(raw);
-          if (q.length < 6) { setStatus("Enter at least the last 6 characters of the VIN."); return false; }
+          if (q.length < 6) { setStatus("That read was too short to be a VIN. Try again, or type the VIN below."); return false; }
           var stock = findCar(q);
           if (stock) {
             done = true;
@@ -2592,6 +2608,13 @@
           document.body.style.overflow = "";
         }
 
+        function makeHints() {
+          var hints = new ZXing.Map();
+          hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODABAR, ZXing.BarcodeFormat.ITF]);
+          hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+          return hints;
+        }
+
         function startNativeDetector() {
           detector = new window.BarcodeDetector({ formats: ["code_39", "code_128", "codabar", "itf", "ean_13", "upc_a"] });
           scanning = true;
@@ -2604,24 +2627,66 @@
           })();
         }
 
+        function startNativeWithOwnStream() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { loadZxing(startZxing); return; }
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+            .then(function (st) {
+              stream = st;
+              video.srcObject = st;
+              return video.play();
+            })
+            .then(function () {
+              setStatus("Point the camera at the VIN barcode — the car opens on its own when it reads.");
+              startNativeDetector();
+            })
+            .catch(function () {
+              setStatus("The live camera was blocked. Use the photo button below to snap the barcode instead, or type the VIN.");
+            });
+        }
+
         function startZxing() {
-          var hints = new ZXing.Map();
-          hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODABAR, ZXing.BarcodeFormat.ITF]);
-          hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-          zxingReader = new ZXing.BrowserMultiFormatReader(hints);
+          /* ZXing owns the camera stream here — do NOT call getUserMedia first. */
+          zxingReader = new ZXing.BrowserMultiFormatReader(makeHints());
           scanning = true;
-          zxingReader.decodeFromVideoElementContinuously(video, function (result) {
+          setStatus("Point the camera at the VIN barcode — the car opens on its own when it reads.");
+          zxingReader.decodeFromVideoDevice(null, video, function (result) {
             if (result && !done) lookup(result.getText());
+          }).catch(function () {
+            scanning = false;
+            setStatus("The live camera could not start. Use the photo button below to snap the barcode instead, or type the VIN.");
           });
         }
 
         function loadZxing(cb) {
           if (window.ZXing) { cb(); return; }
-          var s = document.createElement("script");
-          s.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
-          s.onload = cb;
-          s.onerror = function () { setStatus("The barcode reader could not load. Type the VIN below instead — the full VIN or just the last 8 characters works."); };
-          document.head.appendChild(s);
+          var urls = [
+            "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",
+            "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"
+          ];
+          (function next(i) {
+            if (i >= urls.length) { setStatus("The barcode reader could not load. Type the VIN below instead — the full VIN or just the last 8 characters works."); return; }
+            var s = document.createElement("script");
+            s.src = urls[i];
+            s.onload = cb;
+            s.onerror = function () { next(i + 1); };
+            document.head.appendChild(s);
+          })(0);
+        }
+
+        function decodePhoto(file) {
+          done = false;
+          setStatus("Reading the barcode from your photo…");
+          loadZxing(function () {
+            var url = URL.createObjectURL(file);
+            var reader = new ZXing.BrowserMultiFormatReader(makeHints());
+            reader.decodeFromImageUrl(url).then(function (result) {
+              URL.revokeObjectURL(url);
+              lookup(result.getText());
+            }).catch(function () {
+              URL.revokeObjectURL(url);
+              setStatus("No barcode could be read in that photo. Get closer so the barcode fills the frame, keep it straight-on with good light, and try again — or type the VIN below.");
+            });
+          });
         }
 
         function openScanner() {
@@ -2630,30 +2695,14 @@
           document.body.style.overflow = "hidden";
           input.value = "";
           setStatus("Starting the camera…");
-          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            setStatus("This browser cannot use the camera here. Type the VIN below instead — the full VIN or just the last 8 characters works.");
-            return;
+          if ("BarcodeDetector" in window) {
+            window.BarcodeDetector.getSupportedFormats().then(function (fmts) {
+              if (fmts.indexOf("code_39") !== -1 || fmts.indexOf("code_128") !== -1) startNativeWithOwnStream();
+              else loadZxing(startZxing);
+            }).catch(function () { loadZxing(startZxing); });
+          } else {
+            loadZxing(startZxing);
           }
-          navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
-            .then(function (st) {
-              stream = st;
-              video.srcObject = st;
-              return video.play();
-            })
-            .then(function () {
-              setStatus("Point the camera at the VIN barcode.");
-              if ("BarcodeDetector" in window) {
-                window.BarcodeDetector.getSupportedFormats().then(function (fmts) {
-                  if (fmts.indexOf("code_39") !== -1 || fmts.indexOf("code_128") !== -1) startNativeDetector();
-                  else loadZxing(startZxing);
-                }).catch(function () { loadZxing(startZxing); });
-              } else {
-                loadZxing(startZxing);
-              }
-            })
-            .catch(function () {
-              setStatus("Camera access was blocked. Allow camera access for this site, or type the VIN below — the full VIN or just the last 8 characters works.");
-            });
         }
 
         var btn = document.getElementById("head-scan");
@@ -2663,6 +2712,12 @@
         document.getElementById("vin-scan-go").addEventListener("click", function () { lookup(input.value); });
         input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); lookup(input.value); } });
         document.addEventListener("keydown", function (e) { if (e.key === "Escape" && overlay.classList.contains("open")) closeScanner(); });
+        document.getElementById("vin-scan-photo").addEventListener("click", function () { fileInput.click(); });
+        fileInput.addEventListener("change", function () {
+          var f = fileInput.files && fileInput.files[0];
+          fileInput.value = "";
+          if (f) decodePhoto(f);
+        });
       })();
     </script>
   </body>

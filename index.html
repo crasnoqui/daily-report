@@ -566,6 +566,90 @@
 
       footer.site { color: var(--faint); font-size: 13px; margin: 34px 0 10px; text-align: center; line-height: 1.6; }
       @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+      /* ===== UI POLISH + VIN SCANNER (added 2026-11-30, Carson's request) ===== */
+      :root {
+        --radius: 16px;
+        --shadow: 0 1px 2px rgba(11,18,32,.05), 0 10px 28px -14px rgba(11,18,32,.22);
+        --shadow-lg: 0 2px 6px rgba(11,18,32,.07), 0 22px 44px -18px rgba(11,18,32,.30);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --shadow: 0 1px 2px rgba(0,0,0,.45), 0 10px 28px -14px rgba(0,0,0,.65);
+          --shadow-lg: 0 2px 6px rgba(0,0,0,.55), 0 22px 44px -18px rgba(0,0,0,.75);
+        }
+      }
+      /* Header: subtle depth, stays visually anchored */
+      .page-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; margin-bottom: 14px; }
+      .page-head h1 { letter-spacing: -0.02em; }
+      .page-head .dealer { color: var(--accent); font-weight: 700; }
+      /* Cards: softer lift, rounder corners, gentle press feedback */
+      .card, .stat-card, .car-card { box-shadow: var(--shadow); border-radius: var(--radius); transition: transform .12s ease, box-shadow .12s ease, border-color .12s ease; }
+      .car-card:active, .stat-card:active { transform: scale(.985); }
+      .stat-card .num { background: linear-gradient(180deg, var(--text), var(--dim)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+      /* Car cards: clearer price hierarchy */
+      .car-card .total { font-size: 22px; letter-spacing: -0.01em; }
+      .car-card .name { font-size: 16.5px; }
+      .car-card img { aspect-ratio: 16 / 10; }
+      .car-card .body { padding: 14px 16px 16px; gap: 5px; }
+      /* Rows (drops / new in / gone): roomier, clearer separation */
+      .row-card, .change-row, .drop-row { border-radius: 12px; }
+      /* Buttons & chips: comfortable 44px touch targets */
+      button, .chip, select, input[type="text"], input[type="search"], input[type="number"] { min-height: 44px; }
+      .tabbar button { min-height: 0; }
+      input[type="text"], input[type="search"], input[type="number"], select { font-size: 16px; border-radius: 10px; }
+      :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+      /* Floating tab bar: stronger lift so it reads as a control layer */
+      .tabbar { box-shadow: var(--shadow-lg); }
+      .tabbar button[aria-current="page"] { font-weight: 800; }
+      /* Section titles: clearer hierarchy */
+      .block-title { font-size: 19px; letter-spacing: -0.01em; margin-top: 26px; }
+      /* Scan VIN header button */
+      .head-scan {
+        min-height: 44px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--accent);
+        background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 14.5px; cursor: pointer;
+        box-shadow: var(--shadow); white-space: nowrap;
+      }
+      .head-scan:active { transform: scale(.97); }
+      /* VIN scanner overlay */
+      .vin-scan-overlay {
+        position: fixed; inset: 0; z-index: 200; display: none;
+        background: rgba(5, 8, 14, .92); color: #f1f5f9;
+        padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+      }
+      .vin-scan-overlay.open { display: flex; flex-direction: column; align-items: center; }
+      .vin-scan-head { width: 100%; max-width: 520px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+      .vin-scan-head h2 { margin: 6px 0; font-size: 20px; }
+      .vin-scan-close {
+        min-height: 44px; min-width: 44px; border-radius: 999px; border: 1px solid rgba(255,255,255,.35);
+        background: rgba(255,255,255,.08); color: #fff; font-size: 17px; cursor: pointer; padding: 8px 14px;
+      }
+      .vin-scan-frame {
+        position: relative; width: 100%; max-width: 520px; margin-top: 14px; border-radius: 16px; overflow: hidden;
+        background: #000; aspect-ratio: 4 / 3; box-shadow: var(--shadow-lg);
+      }
+      .vin-scan-frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .vin-scan-reticle {
+        position: absolute; left: 6%; right: 6%; top: 34%; height: 32%;
+        border: 2.5px solid rgba(255,255,255,.9); border-radius: 10px; pointer-events: none;
+        box-shadow: 0 0 0 9999px rgba(0,0,0,.28);
+      }
+      .vin-scan-reticle::after {
+        content: ""; position: absolute; left: 4%; right: 4%; top: 50%; height: 2px;
+        background: var(--accent); opacity: .9;
+      }
+      .vin-scan-status { max-width: 520px; text-align: center; margin: 14px 4px 0; font-size: 15px; line-height: 1.45; min-height: 2.6em; }
+      .vin-scan-manual { width: 100%; max-width: 520px; margin-top: 6px; display: flex; gap: 8px; }
+      .vin-scan-manual input {
+        flex: 1; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.35);
+        background: rgba(255,255,255,.1); color: #fff; font-size: 16px; text-transform: uppercase;
+      }
+      .vin-scan-manual input::placeholder { color: rgba(255,255,255,.55); text-transform: none; }
+      .vin-scan-manual button {
+        min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--accent);
+        background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; white-space: nowrap;
+      }
+      .vin-scan-hint { max-width: 520px; text-align: center; color: rgba(255,255,255,.65); font-size: 13px; margin-top: 10px; line-height: 1.5; }
     </style>
   </head>
   <body>
@@ -582,6 +666,7 @@
           <div class="head-right">
             <div class="snapshot" id="snapshot-line"></div>
             <button type="button" class="head-refresh" id="head-refresh">Refresh</button>
+            <button type="button" class="head-scan" id="head-scan">Scan VIN</button>
             <div class="refresh-status" id="refresh-status" role="status" aria-live="polite" hidden></div>
           </div>
         </div>
@@ -2454,6 +2539,163 @@
 
         renderLot();
         show("today", { noFocus: true });
+      })();
+    </script>
+  
+    <!-- ============ VIN BARCODE SCANNER (added 2026-11-30) ============ -->
+    <div class="vin-scan-overlay" id="vin-scan-overlay" role="dialog" aria-modal="true" aria-label="Scan a VIN barcode">
+      <div class="vin-scan-head">
+        <h2>Scan VIN Barcode</h2>
+        <button type="button" class="vin-scan-close" id="vin-scan-close">Close ✕</button>
+      </div>
+      <div class="vin-scan-frame">
+        <video id="vin-scan-video" playsinline muted autoplay></video>
+        <div class="vin-scan-reticle"></div>
+      </div>
+      <div class="vin-scan-status" id="vin-scan-status" role="status" aria-live="polite">Starting the camera…</div>
+      <div class="vin-scan-manual">
+        <input type="text" id="vin-scan-input" placeholder="Or type the VIN (full or last 8)" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="button" id="vin-scan-go">Look Up</button>
+      </div>
+      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield. Works best up close with good light.</div>
+    </div>
+    <script>
+      /* VIN barcode scanner: reads Code 39 / Code 128 VIN barcodes with the
+         device camera (native BarcodeDetector where available, ZXing as a
+         fallback), looks the VIN up in this snapshot's data, and opens that
+         car's own page. Manual entry (full VIN or last 8+) also works. */
+      (function () {
+        var overlay = document.getElementById("vin-scan-overlay");
+        var video = document.getElementById("vin-scan-video");
+        var statusEl = document.getElementById("vin-scan-status");
+        var input = document.getElementById("vin-scan-input");
+        var stream = null, detector = null, rafId = null, zxingReader = null, scanning = false, done = false;
+
+        function setStatus(t) { statusEl.textContent = t; }
+
+        function cleanVin(raw) {
+          return (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^[*]+|[*]+$/g, "");
+        }
+
+        function findCar(q) {
+          var D = window.__DATA__ || {};
+          var vehicles = D.vehicles || [];
+          var i, v, vv;
+          for (i = 0; i < vehicles.length; i++) {
+            vv = cleanVin(vehicles[i].vin);
+            if (vv && (vv === q || vv.slice(-q.length) === q)) return vehicles[i].s;
+          }
+          var lists = [D.goneArchive || [], D.removed || [], D.arrivals || []];
+          for (var l = 0; l < lists.length; l++) {
+            for (i = 0; i < lists[l].length; i++) {
+              vv = cleanVin(lists[l][i].vin);
+              if (vv && (vv === q || vv.slice(-q.length) === q)) return lists[l][i].stock;
+            }
+          }
+          return null;
+        }
+
+        function lookup(raw) {
+          var q = cleanVin(raw);
+          if (q.length < 6) { setStatus("Enter at least the last 6 characters of the VIN."); return false; }
+          var stock = findCar(q);
+          if (stock) {
+            done = true;
+            if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+            setStatus("Found it — opening the car…");
+            closeScanner();
+            if (window.openPacket) window.openPacket(stock);
+            return true;
+          }
+          setStatus("VIN " + q + " is not in the current inventory snapshot. Check the barcode and try again, or type the VIN below.");
+          return false;
+        }
+
+        function stopCamera() {
+          scanning = false;
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+          if (zxingReader) { try { zxingReader.reset(); } catch (e) {} zxingReader = null; }
+          if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+          try { video.srcObject = null; } catch (e) {}
+        }
+
+        function closeScanner() {
+          stopCamera();
+          overlay.classList.remove("open");
+          document.body.style.overflow = "";
+        }
+
+        function startNativeDetector() {
+          detector = new window.BarcodeDetector({ formats: ["code_39", "code_128", "codabar", "itf", "ean_13", "upc_a"] });
+          scanning = true;
+          (function tick() {
+            if (!scanning || done) return;
+            detector.detect(video).then(function (codes) {
+              if (codes && codes.length) { lookup(codes[0].rawValue); if (done) return; }
+              rafId = requestAnimationFrame(tick);
+            }).catch(function () { rafId = requestAnimationFrame(tick); });
+          })();
+        }
+
+        function startZxing() {
+          var hints = new ZXing.Map();
+          hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODABAR, ZXing.BarcodeFormat.ITF]);
+          hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+          zxingReader = new ZXing.BrowserMultiFormatReader(hints);
+          scanning = true;
+          zxingReader.decodeFromVideoElementContinuously(video, function (result) {
+            if (result && !done) lookup(result.getText());
+          });
+        }
+
+        function loadZxing(cb) {
+          if (window.ZXing) { cb(); return; }
+          var s = document.createElement("script");
+          s.src = "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js";
+          s.onload = cb;
+          s.onerror = function () { setStatus("The barcode reader could not load. Type the VIN below instead — the full VIN or just the last 8 characters works."); };
+          document.head.appendChild(s);
+        }
+
+        function openScanner() {
+          done = false;
+          overlay.classList.add("open");
+          document.body.style.overflow = "hidden";
+          input.value = "";
+          setStatus("Starting the camera…");
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            setStatus("This browser cannot use the camera here. Type the VIN below instead — the full VIN or just the last 8 characters works.");
+            return;
+          }
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+            .then(function (st) {
+              stream = st;
+              video.srcObject = st;
+              return video.play();
+            })
+            .then(function () {
+              setStatus("Point the camera at the VIN barcode.");
+              if ("BarcodeDetector" in window) {
+                window.BarcodeDetector.getSupportedFormats().then(function (fmts) {
+                  if (fmts.indexOf("code_39") !== -1 || fmts.indexOf("code_128") !== -1) startNativeDetector();
+                  else loadZxing(startZxing);
+                }).catch(function () { loadZxing(startZxing); });
+              } else {
+                loadZxing(startZxing);
+              }
+            })
+            .catch(function () {
+              setStatus("Camera access was blocked. Allow camera access for this site, or type the VIN below — the full VIN or just the last 8 characters works.");
+            });
+        }
+
+        var btn = document.getElementById("head-scan");
+        if (btn) btn.addEventListener("click", openScanner);
+        document.getElementById("vin-scan-close").addEventListener("click", closeScanner);
+        overlay.addEventListener("click", function (e) { if (e.target === overlay) closeScanner(); });
+        document.getElementById("vin-scan-go").addEventListener("click", function () { lookup(input.value); });
+        input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); lookup(input.value); } });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape" && overlay.classList.contains("open")) closeScanner(); });
       })();
     </script>
   </body>

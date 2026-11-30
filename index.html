@@ -575,6 +575,7 @@
         box-shadow: 0 10px 28px -14px rgba(11,18,32,.22); white-space: nowrap;
       }
       .head-scan:active { transform: scale(.97); }
+      .lot-scan-row { display: flex; justify-content: flex-end; margin: 10px 0 2px; }
       /* VIN scanner overlay */
       .vin-scan-overlay {
         position: fixed; inset: 0; z-index: 200; display: none;
@@ -630,7 +631,6 @@
           <div class="head-right">
             <div class="snapshot" id="snapshot-line"></div>
             <button type="button" class="head-refresh" id="head-refresh">Refresh</button>
-            <button type="button" class="head-scan" id="head-scan">Scan VIN</button>
             <div class="refresh-status" id="refresh-status" role="status" aria-live="polite" hidden></div>
           </div>
         </div>
@@ -788,6 +788,9 @@
               <button type="button" class="btn secondary" id="lot-clear-filters" aria-label="Clear all filters">Clear</button>
             </div>
           </div>
+        </div>
+        <div class="lot-scan-row">
+          <button type="button" class="head-scan" id="head-scan">Scan VIN</button>
         </div>
         <div class="chips" id="lot-chips" role="group" aria-label="Filter by type">
           <button type="button" data-cat="All" aria-pressed="true">All</button>

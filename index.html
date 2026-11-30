@@ -615,9 +615,9 @@
         background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; white-space: nowrap;
       }
       .vin-scan-photo {
-        width: 100%; max-width: 520px; margin-top: 16px; min-height: 56px; padding: 14px 18px;
-        border-radius: 12px; border: none; background: var(--accent); color: var(--accent-ink);
-        font-weight: 800; font-size: 17px; cursor: pointer;
+        width: 100%; max-width: 520px; margin-top: 12px; min-height: 48px; padding: 12px 18px;
+        border-radius: 10px; border: 1px solid rgba(255,255,255,.5); background: #fff; color: #111;
+        font-weight: 800; font-size: 15px; cursor: pointer;
       }
       .vin-scan-hint { max-width: 520px; text-align: center; color: rgba(255,255,255,.65); font-size: 13px; margin-top: 10px; line-height: 1.5; }
     </style>
@@ -2520,115 +2520,213 @@
         <h2>Scan VIN Barcode</h2>
         <button type="button" class="vin-scan-close" id="vin-scan-close">Close ✕</button>
       </div>
-      <div class="vin-scan-status" id="vin-scan-status" role="status" aria-live="polite">Tap Capture and take a photo of the VIN barcode — when it reads, the car opens on its own.</div>
-      <button type="button" class="vin-scan-photo" id="vin-scan-photo">Capture VIN Barcode Photo</button>
+      <div class="vin-scan-frame">
+        <video id="vin-scan-video" playsinline muted autoplay></video>
+        <div class="vin-scan-reticle"></div>
+      </div>
+      <div class="vin-scan-status" id="vin-scan-status" role="status" aria-live="polite">Starting the camera…</div>
+      <button type="button" class="vin-scan-photo" id="vin-scan-photo">Take a Photo of the Barcode Instead</button>
       <input type="file" id="vin-scan-file" accept="image/*" capture="environment" style="display:none">
       <div class="vin-scan-manual">
         <input type="text" id="vin-scan-input" placeholder="Or type the VIN (full or last 8)" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button type="button" id="vin-scan-go">Look Up</button>
       </div>
-      <div class="vin-scan-hint">Use the VIN barcode on the driver-side door jamb or the lower windshield. Fill the frame with the barcode, hold the phone straight-on, and use good light — sideways photos are fine, the reader tries them turned each way.</div>
+      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield — when it reads, the car opens on its own. If the live camera will not start, take a photo of the barcode instead. Works best up close with good light.</div>
     </div>
     <script>
-      /* VIN barcode scanner v3 (2026-11-30): capture-first. The live camera
-         view never worked in Carson's browser (it sat stuck and never gave
-         the camera a usable feed), so there is NO live view anymore. One big
-         Capture button opens the phone camera; the photo is decoded with
-         ZXing (straight, then rotated 90/180/270 so sideways shots still
-         read) and a successful read opens the car automatically. Typed VIN
-         entry remains as the backup. */
+      /* VIN barcode scanner v4 (2026-11-30): LIVE camera auto-scan is the
+         primary flow (Carson's explicit requirement). Engines, in order:
+         native BarcodeDetector where the browser has one; otherwise ZXing,
+         which manages the camera stream itself (decodeFromVideoDevice).
+         v2 sat stuck on "Starting the camera…" on Carson's iPhone: its
+         hints used ZXing.Map (not a real export in the UMD build, so the
+         ZXing start threw before the camera ever opened) and nothing
+         reported the failure. v4 uses a native Map, guards every start in
+         try/catch, picks the rear camera explicitly, and runs a watchdog:
+         if no live feed starts within seconds, the sheet says so plainly
+         and points at the photo button instead of sitting stuck. A photo
+         of the barcode (decoded straight, then rotated) and manual entry
+         (full VIN or last 8+) remain as fallbacks. */
       (function () {
         var overlay = document.getElementById("vin-scan-overlay");
+        var video = document.getElementById("vin-scan-video");
         var statusEl = document.getElementById("vin-scan-status");
         var input = document.getElementById("vin-scan-input");
-        var goBtn = document.getElementById("vin-scan-go");
-        var photoBtn = document.getElementById("vin-scan-photo");
         var fileInput = document.getElementById("vin-scan-file");
-        var scanBtn = document.getElementById("head-scan");
-        if (!overlay || !scanBtn) return;
-        var zxingPromise = null;
+        var stream = null, detector = null, rafId = null, zxingReader = null, scanning = false, done = false;
+        var liveStarted = false, watchTimer = null;
 
-        function setStatus(msg) { if (statusEl) statusEl.textContent = msg; }
+        function setStatus(t) { statusEl.textContent = t; }
 
-        function cleanVin(text) {
-          var v = String(text || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
-          if (v.length > 17) v = v.slice(v.length - 17);
-          return v;
+        function markLive() {
+          liveStarted = true;
+          if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+          setStatus("Point the camera at the VIN barcode — the car opens on its own when it reads.");
         }
-        function findCar(raw) {
-          var v = cleanVin(raw);
-          if (v.length < 6) return null;
-          var pools = [];
-          if (DATA && DATA.vehicles) pools.push(DATA.vehicles);
-          if (DATA && DATA.goneArchive) pools.push(DATA.goneArchive);
-          if (DATA && DATA.removed) pools.push(DATA.removed);
-          if (DATA && DATA.arrivals) pools.push(DATA.arrivals);
-          for (var p = 0; p < pools.length; p++) {
-            var arr = pools[p];
-            for (var i = 0; i < arr.length; i++) {
-              var vin = cleanVin(arr[i] && arr[i].vin);
-              if (vin && (vin === v || vin.slice(vin.length - v.length) === v)) return arr[i];
+        function liveBlocked() {
+          if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+          setStatus("The live camera could not start here. If you're viewing this inside another app, open the Daily Report in Safari for live scanning — or use the photo button below to snap the barcode, or type the VIN.");
+        }
+
+        function cleanVin(raw) {
+          var q = (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+          if (q.length > 17) q = q.slice(-17);
+          return q;
+        }
+
+        function findCar(q) {
+          var D = window.__DATA__ || {};
+          var vehicles = D.vehicles || [];
+          var i, vv;
+          for (i = 0; i < vehicles.length; i++) {
+            vv = cleanVin(vehicles[i].vin);
+            if (vv && (vv === q || vv.slice(-q.length) === q)) return vehicles[i].s;
+          }
+          var lists = [D.goneArchive || [], D.removed || [], D.arrivals || []];
+          for (var l = 0; l < lists.length; l++) {
+            for (i = 0; i < lists[l].length; i++) {
+              vv = cleanVin(lists[l][i].vin);
+              if (vv && (vv === q || vv.slice(-q.length) === q)) return lists[l][i].stock;
             }
           }
           return null;
         }
+
         function lookup(raw) {
-          var car = findCar(raw);
-          if (car && car.stock) {
-            setStatus("Found it — opening " + (car.vehicle || "the car") + "…");
+          var q = cleanVin(raw);
+          if (q.length < 6) { setStatus("That read was too short to be a VIN. Try again, or type the VIN below."); return false; }
+          var stock = findCar(q);
+          if (stock) {
+            done = true;
             if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+            setStatus("Found it — opening the car…");
             closeScanner();
-            openPacket(car.stock);
-          } else {
-            setStatus("That VIN is not in the current snapshot. Check the number and try again, or search On The Lot.");
+            if (window.openPacket) window.openPacket(stock);
+            return true;
           }
+          setStatus("VIN " + q + " is not in the current inventory snapshot. Check the barcode and try again, or type the VIN below.");
+          return false;
         }
 
-        function openScanner() {
-          overlay.classList.add("open");
-          document.body.classList.add("no-scroll");
-          setStatus("Tap Capture and take a photo of the VIN barcode — when it reads, the car opens on its own.");
+        function stopCamera() {
+          scanning = false;
+          if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+          if (zxingReader) { try { zxingReader.reset(); } catch (e) {} zxingReader = null; }
+          if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+          try { video.srcObject = null; } catch (e) {}
         }
+
         function closeScanner() {
+          stopCamera();
           overlay.classList.remove("open");
-          document.body.classList.remove("no-scroll");
+          document.body.style.overflow = "";
         }
 
         function makeHints() {
           var hints = null;
-          try {
-            hints = new Map();
-            var formats = [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODE_93, ZXing.BarcodeFormat.ITF, ZXing.BarcodeFormat.CODABAR, ZXing.BarcodeFormat.QR_CODE, ZXing.BarcodeFormat.DATA_MATRIX];
-            hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, formats);
-            hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-          } catch (e) { hints = null; }
+          try { hints = new Map(); } catch (e) { hints = null; }
+          if (!hints && window.ZXing && ZXing.Map) { try { hints = new ZXing.Map(); } catch (e) { hints = null; } }
+          if (hints) {
+            try {
+              hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.CODE_39, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.CODABAR, ZXing.BarcodeFormat.ITF]);
+              hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+            } catch (e) {}
+          }
           return hints;
         }
-        function loadZxing(cb) {
-          if (window.ZXing) { cb(); return; }
-          if (!zxingPromise) {
-            zxingPromise = new Promise(function (resolve, reject) {
-              var urls = [
-                "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",
-                "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"
-              ];
-              (function next(i) {
-                if (i >= urls.length) { reject(new Error("barcode library failed to load")); return; }
-                var s = document.createElement("script");
-                s.src = urls[i];
-                s.onload = function () { resolve(); };
-                s.onerror = function () { s.remove(); next(i + 1); };
-                document.head.appendChild(s);
-              })(0);
+
+        function startNativeDetector() {
+          detector = new window.BarcodeDetector({ formats: ["code_39", "code_128", "codabar", "itf", "ean_13", "upc_a"] });
+          scanning = true;
+          (function tick() {
+            if (!scanning || done) return;
+            detector.detect(video).then(function (codes) {
+              if (codes && codes.length) { lookup(codes[0].rawValue); if (done) return; }
+              rafId = requestAnimationFrame(tick);
+            }).catch(function () { rafId = requestAnimationFrame(tick); });
+          })();
+        }
+
+        function startNativeWithOwnStream() {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { loadZxing(startZxing); return; }
+          navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false })
+            .then(function (st) {
+              stream = st;
+              video.srcObject = st;
+              try {
+                var track = st.getVideoTracks && st.getVideoTracks()[0];
+                if (track && track.applyConstraints) {
+                  var caps = track.getCapabilities ? track.getCapabilities() : {};
+                  if (caps.focusMode && caps.focusMode.indexOf("continuous") !== -1) {
+                    track.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(function () {});
+                  }
+                }
+              } catch (e) {}
+              return video.play();
+            })
+            .then(function () {
+              markLive();
+              startNativeDetector();
+            })
+            .catch(function () {
+              loadZxing(startZxing);
             });
+        }
+
+        function pickRearDevice(reader) {
+          try {
+            return reader.listVideoInputDevices().then(function (devs) {
+              if (!devs || !devs.length) return null;
+              for (var i = 0; i < devs.length; i++) {
+                if (/back|rear|environment/i.test(devs[i].label || "")) return devs[i].deviceId;
+              }
+              return devs[devs.length - 1].deviceId;
+            }).catch(function () { return null; });
+          } catch (e) {
+            return Promise.resolve(null);
           }
-          zxingPromise.then(cb, function () {
-            setStatus("The barcode reader could not load — check the connection and try again, or type the VIN below.");
+        }
+
+        function startZxing() {
+          /* ZXing owns the camera stream here — do NOT call getUserMedia first. */
+          try {
+            zxingReader = new ZXing.BrowserMultiFormatReader(makeHints());
+          } catch (e) {
+            liveBlocked();
+            return;
+          }
+          scanning = true;
+          pickRearDevice(zxingReader).then(function (deviceId) {
+            return zxingReader.decodeFromVideoDevice(deviceId, video, function (result) {
+              if (result && !done) lookup(result.getText());
+            });
+          }).then(function () {
+            markLive();
+          }).catch(function () {
+            scanning = false;
+            liveBlocked();
           });
         }
 
+        function loadZxing(cb) {
+          if (window.ZXing) { cb(); return; }
+          var urls = [
+            "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js",
+            "https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"
+          ];
+          (function next(i) {
+            if (i >= urls.length) { setStatus("The barcode reader could not load. Type the VIN below instead — the full VIN or just the last 8 characters works."); return; }
+            var s = document.createElement("script");
+            s.src = urls[i];
+            s.onload = cb;
+            s.onerror = function () { next(i + 1); };
+            document.head.appendChild(s);
+          })(0);
+        }
+
         function decodePhoto(file) {
-          if (!file) return;
+          done = false;
           setStatus("Reading the barcode from your photo…");
           loadZxing(function () {
             var reader;
@@ -2641,13 +2739,13 @@
               (function attempt(i) {
                 if (i >= angles.length) {
                   URL.revokeObjectURL(url);
-                  setStatus("No barcode could be read in that photo. Get closer so the barcode fills the frame, hold it straight-on with good light, and capture again — or type the VIN below.");
+                  setStatus("No barcode could be read in that photo. Get closer so the barcode fills the frame, keep it straight-on with good light, and try again — or type the VIN below.");
                   return;
                 }
                 if (angles[i] === 0) {
-                  reader.decodeFromImageUrl(url).then(function (r) {
+                  reader.decodeFromImageUrl(url).then(function (result) {
                     URL.revokeObjectURL(url);
-                    lookup(r.getText());
+                    lookup(result.getText());
                   }).catch(function () { attempt(i + 1); });
                   return;
                 }
@@ -2662,39 +2760,56 @@
                 c.toBlob(function (b) {
                   if (!b) { attempt(i + 1); return; }
                   var u2 = URL.createObjectURL(b);
-                  reader.decodeFromImageUrl(u2).then(function (r) {
+                  reader.decodeFromImageUrl(u2).then(function (result) {
                     URL.revokeObjectURL(u2);
                     URL.revokeObjectURL(url);
-                    lookup(r.getText());
+                    lookup(result.getText());
                   }).catch(function () { URL.revokeObjectURL(u2); attempt(i + 1); });
                 }, "image/jpeg", 0.92);
               })(0);
             };
             img.onerror = function () {
               URL.revokeObjectURL(url);
-              setStatus("That photo could not be opened. Capture again, or type the VIN below.");
+              setStatus("That photo could not be opened. Try again, or type the VIN below.");
             };
             img.src = url;
           });
         }
 
-        scanBtn.addEventListener("click", openScanner);
+        function openScanner() {
+          done = false;
+          liveStarted = false;
+          overlay.classList.add("open");
+          document.body.style.overflow = "hidden";
+          input.value = "";
+          setStatus("Starting the camera…");
+          if (watchTimer) clearTimeout(watchTimer);
+          watchTimer = setTimeout(function () {
+            if (!liveStarted && !done) liveBlocked();
+          }, 8000);
+          if ("BarcodeDetector" in window) {
+            window.BarcodeDetector.getSupportedFormats().then(function (fmts) {
+              if (fmts.indexOf("code_39") !== -1 || fmts.indexOf("code_128") !== -1) startNativeWithOwnStream();
+              else loadZxing(startZxing);
+            }).catch(function () { loadZxing(startZxing); });
+          } else {
+            loadZxing(startZxing);
+          }
+        }
+
+        var btn = document.getElementById("head-scan");
+        if (btn) btn.addEventListener("click", openScanner);
         document.getElementById("vin-scan-close").addEventListener("click", closeScanner);
         overlay.addEventListener("click", function (e) { if (e.target === overlay) closeScanner(); });
-        document.addEventListener("keydown", function (e) {
-          if (e.key === "Escape" && overlay.classList.contains("open")) closeScanner();
+        document.getElementById("vin-scan-go").addEventListener("click", function () { lookup(input.value); });
+        input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); lookup(input.value); } });
+        document.addEventListener("keydown", function (e) { if (e.key === "Escape" && overlay.classList.contains("open")) closeScanner(); });
+        document.getElementById("vin-scan-photo").addEventListener("click", function () { fileInput.click(); });
+        fileInput.addEventListener("change", function () {
+          var f = fileInput.files && fileInput.files[0];
+          fileInput.value = "";
+          if (f) decodePhoto(f);
         });
-        if (photoBtn && fileInput) {
-          photoBtn.addEventListener("click", function () { fileInput.click(); });
-          fileInput.addEventListener("change", function () {
-            var f = fileInput.files && fileInput.files[0];
-            fileInput.value = "";
-            if (f) decodePhoto(f);
-          });
-        }
-        function go() { if (input && input.value) lookup(input.value); }
-        if (goBtn) goBtn.addEventListener("click", go);
-        if (input) input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); go(); } });
       })();
     </script>
   </body>

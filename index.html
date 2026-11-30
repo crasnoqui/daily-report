@@ -614,15 +614,16 @@
         min-height: 44px; padding: 10px 18px; border-radius: 10px; border: 1px solid var(--accent);
         background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; white-space: nowrap;
       }
+      .vin-scan-shutter {
+        position: absolute; right: 14px; top: 50%; transform: translateY(-50%); z-index: 2;
+        width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff;
+        background: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.45); cursor: pointer; padding: 0;
+      }
+      .vin-scan-shutter:active { transform: translateY(-50%) scale(.93); }
       .vin-scan-photo {
         width: 100%; max-width: 520px; margin-top: 12px; min-height: 48px; padding: 12px 18px;
         border-radius: 10px; border: 1px solid rgba(255,255,255,.5); background: #fff; color: #111;
         font-weight: 800; font-size: 15px; cursor: pointer;
-      }
-      .vin-scan-capture {
-        width: 100%; max-width: 520px; margin-top: 12px; min-height: 52px; padding: 13px 18px;
-        border-radius: 12px; border: none; background: var(--accent); color: var(--accent-ink);
-        font-weight: 800; font-size: 16px; cursor: pointer;
       }
       .vin-scan-hint { max-width: 520px; text-align: center; color: rgba(255,255,255,.65); font-size: 13px; margin-top: 10px; line-height: 1.5; }
     </style>
@@ -2528,16 +2529,14 @@
       <div class="vin-scan-frame">
         <video id="vin-scan-video" playsinline muted autoplay></video>
         <div class="vin-scan-reticle"></div>
+        <button type="button" class="vin-scan-shutter" id="vin-scan-capture" aria-label="Capture a photo from the live camera"></button>
       </div>
-      <button type="button" class="vin-scan-capture" id="vin-scan-capture">Capture Photo</button>
       <div class="vin-scan-status" id="vin-scan-status" role="status" aria-live="polite">Starting the camera…</div>
-      <button type="button" class="vin-scan-photo" id="vin-scan-photo">Take a Photo of the Barcode Instead</button>
-      <input type="file" id="vin-scan-file" accept="image/*" capture="environment" style="display:none">
       <div class="vin-scan-manual">
         <input type="text" id="vin-scan-input" placeholder="Or type the VIN (full or last 8)" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button type="button" id="vin-scan-go">Look Up</button>
       </div>
-      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield — when it reads, the car opens on its own. If the live camera will not start, take a photo of the barcode instead. Works best up close with good light.</div>
+      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield — when it reads, the car opens on its own. If it doesn't read, tap the circle button on the right to capture a photo from the live camera. Works best up close with good light.</div>
     </div>
     <script>
       /* VIN barcode scanner v4 (2026-11-30): LIVE camera auto-scan is the
@@ -2558,7 +2557,6 @@
         var video = document.getElementById("vin-scan-video");
         var statusEl = document.getElementById("vin-scan-status");
         var input = document.getElementById("vin-scan-input");
-        var fileInput = document.getElementById("vin-scan-file");
         var stream = null, detector = null, rafId = null, zxingReader = null, scanning = false, done = false;
         var liveStarted = false, watchTimer = null;
 
@@ -2571,7 +2569,7 @@
         }
         function liveBlocked() {
           if (watchTimer) { clearTimeout(watchTimer); watchTimer = null; }
-          setStatus("The live camera could not start here. If you're viewing this inside another app, open the Daily Report in Safari for live scanning — or use the photo button below to snap the barcode, or type the VIN.");
+          setStatus("The live camera could not start here. If you're viewing this inside another app, open the Daily Report in Safari for live scanning — or type the VIN below.");
         }
 
         function cleanVin(raw) {
@@ -2733,7 +2731,7 @@
 
         function decodePhoto(file) {
           done = false;
-          setStatus("Reading the barcode from your photo…");
+          setStatus("Reading the captured photo…");
           loadZxing(function () {
             var reader;
             try { reader = new ZXing.BrowserMultiFormatReader(makeHints()); }
@@ -2745,7 +2743,7 @@
               (function attempt(i) {
                 if (i >= angles.length) {
                   URL.revokeObjectURL(url);
-                  setStatus("No barcode could be read in that photo. Get closer so the barcode fills the frame, keep it straight-on with good light, and try again — or type the VIN below.");
+                  setStatus("No barcode could be read in that capture. Get closer so the barcode fills the frame, keep it straight-on with good light, and tap the circle button to capture again — or type the VIN below.");
                   return;
                 }
                 if (angles[i] === 0) {
@@ -2776,7 +2774,7 @@
             };
             img.onerror = function () {
               URL.revokeObjectURL(url);
-              setStatus("That photo could not be opened. Try again, or type the VIN below.");
+              setStatus("That capture could not be read. Tap the circle button to capture again, or type the VIN below.");
             };
             img.src = url;
           });
@@ -2810,25 +2808,18 @@
         document.getElementById("vin-scan-go").addEventListener("click", function () { lookup(input.value); });
         input.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); lookup(input.value); } });
         document.addEventListener("keydown", function (e) { if (e.key === "Escape" && overlay.classList.contains("open")) closeScanner(); });
-        document.getElementById("vin-scan-photo").addEventListener("click", function () { fileInput.click(); });
-        fileInput.addEventListener("change", function () {
-          var f = fileInput.files && fileInput.files[0];
-          fileInput.value = "";
-          if (f) decodePhoto(f);
-        });
         document.getElementById("vin-scan-capture").addEventListener("click", function () {
           if (!video.videoWidth || !video.videoHeight) {
-            setStatus("The live camera hasn't started yet — give it a second, or use the photo button below.");
+            setStatus("The live camera hasn't started yet — give it a second, or type the VIN below.");
             return;
           }
           var c = document.createElement("canvas");
           c.width = video.videoWidth;
           c.height = video.videoHeight;
           c.getContext("2d").drawImage(video, 0, 0);
-          setStatus("Reading the captured photo…");
           c.toBlob(function (b) {
             if (b) decodePhoto(b);
-            else setStatus("The capture failed. Try again, or use the photo button below.");
+            else setStatus("The capture failed. Tap the circle button to try again, or type the VIN below.");
           }, "image/jpeg", 0.92);
         });
       })();

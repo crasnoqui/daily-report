@@ -864,6 +864,11 @@
           <button type="button" data-period="week" aria-pressed="false">This Week</button>
           <button type="button" data-period="month" aria-pressed="false">This Month</button>
         </div>
+        <div class="chips" id="gone-cat" role="group" aria-label="Filter removed vehicles by new or used" style="margin-top:0">
+          <button type="button" data-gcat="All" aria-pressed="true">All</button>
+          <button type="button" data-gcat="New" aria-pressed="false">New</button>
+          <button type="button" data-gcat="Used" aria-pressed="false">Used</button>
+        </div>
         <p class="period-note" id="gone-period-note"></p>
         <div id="gone-removed"></div>
       </section>
@@ -1624,6 +1629,7 @@
           goneHistory.map(function (c) { return changeCard(c, true); }).join("") || '<div class="empty">No cars recorded as gone yet.</div>';
         var newinPeriod = "week", gonePeriod = "all";
         var newinCat = "All";
+        var goneCat = "All";
         var newinQuery = "";
         function renderNewin() {
           var list = arrivalsSorted.filter(function (c) { return inArrivalPeriod(c, newinPeriod); });
@@ -1657,7 +1663,11 @@
         }
         function renderGone() {
           var removed = goneHistory.filter(function (c) { return inGonePeriod(c, gonePeriod); });
-          var empty = gonePeriod === "all"
+          if (goneCat === "New") removed = removed.filter(function (c) { return c.category === "New"; });
+          else if (goneCat === "Used") removed = removed.filter(function (c) { return c.category !== "New"; });
+          var empty = goneCat !== "All"
+            ? '<div class="empty">No ' + (goneCat === "New" ? "new" : "used") + ' cars recorded as gone in that window.</div>'
+            : gonePeriod === "all"
             ? '<div class="empty">No cars recorded as gone yet.</div>'
             : '<div class="empty">No removals recorded in that window.</div>';
           document.getElementById("gone-removed").innerHTML =
@@ -1682,6 +1692,15 @@
           renderNewin();
         });
         document.getElementById("newin-search").addEventListener("input", function () { newinQuery = this.value; renderNewin(); });
+        document.getElementById("gone-cat").addEventListener("click", function (e) {
+          var b = e.target.closest("[data-gcat]");
+          if (!b) return;
+          goneCat = b.getAttribute("data-gcat");
+          document.querySelectorAll("#gone-cat button").forEach(function (x) {
+            x.setAttribute("aria-pressed", x === b ? "true" : "false");
+          });
+          renderGone();
+        });
         wirePeriod("gone-period", function (p) { gonePeriod = p; renderGone(); });
         renderNewin();
         renderGone();

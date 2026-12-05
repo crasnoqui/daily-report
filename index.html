@@ -818,6 +818,9 @@
       <section class="view" id="view-drops">
         <h2 class="view-title">Price Drops</h2>
         <p class="view-sub" id="drops-sub"></p>
+        <div class="search-row" style="margin:0 0 14px">
+          <input class="field" id="drops-search" type="search" placeholder="Search price drops — car, stock #, VIN…" autocomplete="off" enterkeyhint="search" aria-label="Search price drops" />
+        </div>
         <div class="chips" id="drops-period" role="group" aria-label="Filter price drops by when they changed" style="margin-top:0">
           <button type="button" data-period="all" aria-pressed="true">All</button>
           <button type="button" data-period="day" aria-pressed="false">Today</button>
@@ -1493,25 +1496,40 @@
         document.getElementById("drops-sub").textContent =
           activeDrops.length + " vehicles dropped, " + money(totalDrop) + " in total cuts. The latest pull added 28 new drops, and every drop still on the lot is still at its dropped price.";
         var dropsPeriod = "all";
+        var dropsQuery = "";
+        function dropsHit(p, q) {
+          var v = byStock[(p.stock || "").toUpperCase()];
+          return searchHit((p.vehicle || "") + " " + (p.stock || "") + " " + (v ? v.vin : ""), q);
+        }
         function renderDrops() {
           var list = activeDrops.filter(function (p) { return inPeriod(p, dropsPeriod); });
+          var q = dropsQuery.trim();
+          if (q) list = list.filter(function (p) { return dropsHit(p, q); });
+          var empty = q && list.length === 0
+            ? '<div class="empty">No price drops match "' + esc(q) + '" in this view — clear the search to see the full list.</div>'
+            : '<div class="empty">No price drops recorded in that window.</div>';
           document.getElementById("drops-list").innerHTML =
-            list.map(dropRow).join("") || '<div class="empty">No price drops recorded in that window.</div>';
+            list.map(dropRow).join("") || empty;
           document.getElementById("drops-period-note").textContent =
             "Drops are dated by the pull that recorded them — latest pull " + fmtDay(snap) + ".";
+          renderUps();
         }
-        wirePeriod("drops-period", function (p) { dropsPeriod = p; renderDrops(); });
-        renderDrops();
-        if (activeIncreases.length) {
-          document.getElementById("drops-ups").innerHTML =
-            '<h3 class="block-title">Price Increases</h3>' + activeIncreases.map(function (p) {
+        function renderUps() {
+          var ups = activeIncreases;
+          var q = dropsQuery.trim();
+          if (q) ups = ups.filter(function (p) { return dropsHit(p, q); });
+          document.getElementById("drops-ups").innerHTML = ups.length ?
+            '<h3 class="block-title">Price Increases</h3>' + ups.map(function (p) {
               var v = byStock[(p.stock || "").toUpperCase()];
               return '<div class="card list-card">' + (v ? thumbHTML(v.vin, p.vehicle) : '<span class="thumb-missing">No photo available</span>') +
                 '<span class="list-main"><span class="row-line drop-line" style="display:flex"><span class="car-name">' + esc(p.vehicle) + '</span>' +
                 '<span class="tabular drop-prices"><span class="price-old">' + money(p.old) + '</span> → <span class="price-new">' + money(p.new) + "</span></span></span>" +
                 '<span class="car-meta" style="display:block">Stock #' + esc(p.stock) + "</span></span></div>";
-            }).join("");
+            }).join("") : "";
         }
+        wirePeriod("drops-period", function (p) { dropsPeriod = p; renderDrops(); });
+        document.getElementById("drops-search").addEventListener("input", function () { dropsQuery = this.value; renderDrops(); });
+        renderDrops();
 
         /* ----- new in / gone ----- */
         /* Removed cars are no longer in the current inventory list, so

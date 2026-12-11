@@ -965,6 +965,20 @@
             <h3>The Loan</h3>
             <div class="calc-2col">
               <div class="calc-field">
+                <label for="c-credit">Credit Score</label>
+                <input class="field" id="c-credit" type="number" inputmode="numeric" min="300" max="850" step="1" placeholder="e.g. 720" autocomplete="off" />
+              </div>
+              <div class="calc-field">
+                <label for="c-vehcond">Vehicle Being Bought</label>
+                <select class="field-select" id="c-vehcond">
+                  <option value="new" selected>New vehicle</option>
+                  <option value="used">Used vehicle</option>
+                </select>
+              </div>
+            </div>
+            <p class="hint" id="c-credit-note" style="margin-top:0">Enter a credit score (300–850) and the APR below is set from the average rate lenders are charging that credit tier. You can still type any APR yourself afterward.</p>
+            <div class="calc-2col">
+              <div class="calc-field">
                 <label for="c-apr">APR</label>
                 <span class="calc-money calc-pct-field"><input class="field" id="c-apr" type="text" inputmode="decimal" value="7.9" autocomplete="off" /><span class="pct-sign" aria-hidden="true">%</span></span>
               </div>
@@ -2401,6 +2415,39 @@
             return "$" + Math.round(n).toLocaleString("en-US");
           }
           var lastSummary = "";
+          var CREDIT_TIERS = [
+            { name: "Super Prime", min: 781, max: 850, newApr: 5.2, usedApr: 6.9 },
+            { name: "Prime", min: 661, max: 780, newApr: 6.7, usedApr: 9.1 },
+            { name: "Nonprime", min: 601, max: 660, newApr: 9.0, usedApr: 13.7 },
+            { name: "Subprime", min: 501, max: 600, newApr: 11.9, usedApr: 18.9 },
+            { name: "Deep Subprime", min: 300, max: 500, newApr: 15.4, usedApr: 21.2 }
+          ];
+          var CREDIT_NOTE_DEFAULT = "Enter a credit score (300–850) and the APR below is set from the average rate lenders are charging that credit tier. You can still type any APR yourself afterward.";
+          var creditTierApr = null;
+          function creditTierFor(score) {
+            for (var ti = 0; ti < CREDIT_TIERS.length; ti++) {
+              if (score >= CREDIT_TIERS[ti].min && score <= CREDIT_TIERS[ti].max) return CREDIT_TIERS[ti];
+            }
+            return null;
+          }
+          function applyCreditApr() {
+            var note = $("c-credit-note");
+            var raw = String($("c-credit").value).trim();
+            if (raw === "") { creditTierApr = null; if (note) note.textContent = CREDIT_NOTE_DEFAULT; return; }
+            var score = parseInt(raw, 10);
+            var tier = isNaN(score) ? null : creditTierFor(score);
+            if (!tier) {
+              creditTierApr = null;
+              if (note) note.textContent = "Enter a score between 300 and 850 — the APR was left unchanged.";
+              return;
+            }
+            var used = $("c-vehcond").value === "used";
+            var apr = used ? tier.usedApr : tier.newApr;
+            creditTierApr = apr;
+            $("c-apr").value = String(apr);
+            if (note) note.textContent = "Score " + score + " → " + tier.name + " tier: APR set to " + apr + "% (" + (used ? "used" : "new") + " vehicle average). You can still type any APR yourself — the payment will use your number.";
+            calc();
+          }
           function amortize(principal, aprPct, termMonths, extra) {
             var r = aprPct / 100 / 12;
             var base = principal <= 0 ? 0 : (r > 0 ? principal * r / (1 - Math.pow(1 + r, -termMonths)) : principal / termMonths);
@@ -2506,6 +2553,21 @@
             addFeeInput.addEventListener("focus", function () { addFeeInput.value = ""; calc(); });
             addFeeInput.addEventListener("click", function () { addFeeInput.value = ""; calc(); });
           }
+          var creditInput = $("c-credit");
+          if (creditInput) {
+            creditInput.addEventListener("input", applyCreditApr);
+            creditInput.addEventListener("change", applyCreditApr);
+          }
+          var vehCondInput = $("c-vehcond");
+          if (vehCondInput) vehCondInput.addEventListener("change", applyCreditApr);
+          var aprInput = $("c-apr");
+          if (aprInput) aprInput.addEventListener("input", function () {
+            var note = $("c-credit-note");
+            if (!note || creditTierApr === null) return;
+            if (Math.abs(num("c-apr") - creditTierApr) > 0.0001) {
+              note.textContent = "APR changed by hand — the payment uses your number. Clear and retype the credit score to re-apply the tier rate.";
+            }
+          });
           $("c-down-quick").addEventListener("click", function (e) {
             var b = e.target.closest("[data-pct]");
             if (!b) return;
@@ -2539,6 +2601,10 @@
             $("c-trade").value = "0"; $("c-owed").value = "0";
             $("c-taxrate").value = "7";
             $("c-apr").value = "7.9"; $("c-term").value = "60"; $("c-extra").value = "0";
+            var cs = $("c-credit"); if (cs) cs.value = "";
+            var vc = $("c-vehcond"); if (vc) vc.value = "new";
+            creditTierApr = null;
+            var cn = $("c-credit-note"); if (cn) cn.textContent = CREDIT_NOTE_DEFAULT;
             var tt = $("c-temptag"); if (tt) tt.checked = false;
             var tf = $("c-tirefee"); if (tf) tf.checked = false;
             var af = $("c-addfee"); if (af) af.value = "";

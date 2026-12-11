@@ -590,7 +590,7 @@
         background: rgba(255,255,255,.08); color: #fff; font-size: 17px; cursor: pointer; padding: 8px 14px;
       }
       .vin-scan-frame {
-        position: relative; width: 100%; max-width: 520px; margin-top: 14px; border-radius: 16px; overflow: hidden;
+        position: relative; width: 100%; max-width: 520px; margin-top: auto; border-radius: 16px; overflow: hidden;
         background: #000; aspect-ratio: 4 / 3; box-shadow: 0 22px 44px -18px rgba(0,0,0,.55);
       }
       .vin-scan-frame video { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -615,11 +615,11 @@
         background: var(--accent); color: var(--accent-ink); font-weight: 800; cursor: pointer; white-space: nowrap;
       }
       .vin-scan-shutter {
-        position: absolute; right: 14px; top: 50%; transform: translateY(-50%); z-index: 2;
+        position: absolute; right: 14px; bottom: 14px; top: auto; transform: none; z-index: 2;
         width: 64px; height: 64px; border-radius: 50%; border: 4px solid #fff;
         background: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.45); cursor: pointer; padding: 0;
       }
-      .vin-scan-shutter:active { transform: translateY(-50%) scale(.93); }
+      .vin-scan-shutter:active { transform: scale(.93); }
       .vin-scan-photo {
         width: 100%; max-width: 520px; margin-top: 12px; min-height: 48px; padding: 12px 18px;
         border-radius: 10px; border: 1px solid rgba(255,255,255,.5); background: #fff; color: #111;
@@ -2639,7 +2639,7 @@
         <input type="text" id="vin-scan-input" placeholder="Or type the VIN (full or last 8)" autocomplete="off" autocapitalize="characters" spellcheck="false">
         <button type="button" id="vin-scan-go">Look Up</button>
       </div>
-      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield — when it reads, the car opens on its own. If it doesn't read, tap the circle button on the right to capture a photo from the live camera. Works best up close with good light.</div>
+      <div class="vin-scan-hint">Point the camera at the VIN barcode on the driver-side door jamb or the lower windshield — when it reads, the car opens on its own. If it doesn't read, tap the red circle button at the bottom right of the camera to capture a photo from the live camera. Works best up close with good light.</div>
     </div>
     <script>
       /* VIN barcode scanner v4 (2026-11-30): LIVE camera auto-scan is the
